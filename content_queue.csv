@@ -1,0 +1,4 @@
+filename,account,caption,post_date,post_time,processed
+example_video.mp4,account_1,"Example reel caption #hashtag #reels",2026-03-01,09:00,false
+example_image.jpg,account_2,"Example image caption #tech",2026-03-01,14:30,false
+img1.jpg|img2.jpg|img3.jpg,account_1,"Swipe for the full story 👉 #carousel",2026-03-02,10:00,false

@@ -1,0 +1,62 @@
+name: Refresh Instagram Token
+
+on:
+  schedule:
+    # Runs on the 1st and 21st of every month at 9am UTC
+    - cron: '0 9 1,21 * *'
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Refresh tokens
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_SECRET: ${{ secrets.APP_SECRET }}
+          CURRENT_TOKEN: ${{ secrets.CURRENT_TOKEN }}
+        run: python scripts/refresh_token.py
+
+      - name: Update GitHub secrets
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          python - <<'EOF'
+          import json, subprocess, sys
+
+          with open("new_tokens.json") as f:
+              tokens = json.load(f)
+
+          failed = []
+          for name, value in tokens.items():
+              result = subprocess.run(
+                  ["gh", "secret", "set", name, "--body", value],
+                  capture_output=True, text=True
+              )
+              if result.returncode == 0:
+                  print(f"✅ Updated: {name}")
+              else:
+                  print(f"❌ Failed: {name} — {result.stderr.strip()}")
+                  failed.append(name)
+
+          if failed:
+              print(f"\n⚠️  Some secrets could not be updated: {failed}")
+              print("Update them manually in Settings → Secrets → Actions")
+              sys.exit(1)
+          EOF
+
+      - name: Clean up token file
+        if: always()
+        run: rm -f new_tokens.json

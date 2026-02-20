@@ -1,0 +1,12 @@
+{
+  "accounts": [
+    {
+      "secret_name": "ACCOUNT_1_TOKEN",
+      "instagram_id": "YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID"
+    },
+    {
+      "secret_name": "ACCOUNT_2_TOKEN",
+      "instagram_id": "YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+.env
+new_tokens.json
+__pycache__/
+*.pyc
+.DS_Store

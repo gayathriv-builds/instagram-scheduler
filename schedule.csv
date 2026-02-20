@@ -1,0 +1,4 @@
+type,media_urls,account,caption,post_date,post_time,posted
+image,https://example.com/image1.jpg,account_1,"Single image post #hashtag",2026-03-01,09:00,false
+reel,https://example.com/video1.mp4,account_2,"Reel caption here #reels",2026-03-01,14:30,false
+carousel,https://example.com/img1.jpg|https://example.com/img2.jpg,account_1,"Carousel post! Swipe for more 👉",2026-03-02,10:00,false
