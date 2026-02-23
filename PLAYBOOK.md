@@ -230,5 +230,173 @@ python scripts/post_content.py
 2. Repeat Steps 1–8 above with new Facebook App and Instagram accounts
 3. Update `config.json` with new `instagram_id` values
 4. Update all GitHub Secrets with new tokens
-5. Run the token refresh workflow once manually to verify
-6. Upload media to ImageKit, add rows to `content_queue.csv`
+5. Recreate the `.github/workflows/` files from the section below
+6. Run the token refresh workflow once manually to verify
+7. Upload media to ImageKit, add rows to `content_queue.csv`
+
+---
+
+## GitHub Actions Workflow Files
+
+> If the `.github/workflows/` folder is missing, recreate these three files exactly.
+> The `post-content.yml` env vars must match the `secret_name` values in your `config.json`.
+
+### `.github/workflows/refresh-token.yml`
+
+```yaml
+name: Refresh Instagram Token
+
+on:
+  schedule:
+    # Runs on the 1st and 21st of every month at 9am UTC
+    - cron: '0 9 1,21 * *'
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Refresh tokens
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_SECRET: ${{ secrets.APP_SECRET }}
+          CURRENT_TOKEN: ${{ secrets.CURRENT_TOKEN }}
+        run: python scripts/refresh_token.py
+
+      - name: Update GitHub secrets
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          python - <<'EOF'
+          import json, subprocess, sys
+
+          with open("new_tokens.json") as f:
+              tokens = json.load(f)
+
+          failed = []
+          for name, value in tokens.items():
+              result = subprocess.run(
+                  ["gh", "secret", "set", name, "--body", value],
+                  capture_output=True, text=True
+              )
+              if result.returncode == 0:
+                  print(f"✅ Updated: {name}")
+              else:
+                  print(f"❌ Failed: {name} — {result.stderr.strip()}")
+                  failed.append(name)
+
+          if failed:
+              print(f"\n⚠️  Some secrets could not be updated: {failed}")
+              print("Update them manually in Settings → Secrets → Actions")
+              sys.exit(1)
+          EOF
+
+      - name: Clean up token file
+        if: always()
+        run: rm -f new_tokens.json
+```
+
+---
+
+### `.github/workflows/process-queue.yml`
+
+```yaml
+name: Process Content Queue
+
+on:
+  schedule:
+    # Runs every hour to move new queue entries into schedule.csv
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Process queue
+        env:
+          IMAGEKIT_PRIVATE_KEY: ${{ secrets.IMAGEKIT_PRIVATE_KEY }}
+        run: python scripts/process_queue.py
+
+      - name: Commit updated files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add content_queue.csv schedule.csv
+          git diff --staged --quiet || git commit -m "Process queue [$(date -u '+%Y-%m-%d %H:%M')] [skip ci]"
+          git push
+```
+
+---
+
+### `.github/workflows/post-content.yml`
+
+```yaml
+name: Post Scheduled Content
+
+on:
+  schedule:
+    # Runs every 15 minutes to check for due posts
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Post due content
+        env:
+          # Add one line per account — name must match secret_name in config.json
+          ACCOUNT_1_TOKEN: ${{ secrets.ACCOUNT_1_TOKEN }}
+          ACCOUNT_2_TOKEN: ${{ secrets.ACCOUNT_2_TOKEN }}
+          SCHEDULE_FILE: schedule.csv
+        run: python scripts/post_content.py
+
+      - name: Commit updated schedule
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add schedule.csv
+          git diff --staged --quiet || git commit -m "Mark posts as published [$(date -u '+%Y-%m-%d %H:%M')] [skip ci]"
+          git push
+```
+
+> **Note:** In `post-content.yml`, the `env:` block must list every account secret from your `config.json`.
+> If you have 3 accounts with secret names `ACCOUNT_1_TOKEN`, `ACCOUNT_2_TOKEN`, `ACCOUNT_3_TOKEN`,
+> add all three. The script reads `config.json` and uses `os.environ.get(secret_name)` to get each token.
